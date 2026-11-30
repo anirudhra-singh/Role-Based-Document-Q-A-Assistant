@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
     rate_limit_enabled: bool = True
+    max_upload_mb: int = 5
 
     seed_demo_password: SecretStr | None = None  
 

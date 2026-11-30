@@ -1,0 +1,73 @@
+from pathlib import PureWindowsPath
+
+from sqlalchemy.orm import Session
+
+from app.core.constants import CATEGORY_BASE_ROLES
+from app.models.document_model import Document
+from app.models.user_model import User
+from app.schemas.document_schemas import DocumentUploadMeta
+
+FILE_SIGNATURES = {
+    ".pdf": b"%PDF-",
+    ".docx": b"PK\x03\x04",  # DOCX is a ZIP archive
+}
+
+
+class EmptyFileError(Exception):
+    pass
+
+
+class FileTooLargeError(Exception):
+    pass
+
+
+class UnsupportedFileTypeError(Exception):
+    pass
+
+
+def safe_filename(name: str | None) -> str:
+    base = PureWindowsPath(name or "").name  # handles both / and \ separators
+    base = "".join(ch for ch in base if ch.isprintable())[:255]
+    return base or "unnamed"
+
+
+def validate_file(filename: str, data: bytes, max_bytes: int) -> None:
+    if not data:
+        raise EmptyFileError
+    if len(data) > max_bytes:
+        raise FileTooLargeError
+    signature = FILE_SIGNATURES.get(PureWindowsPath(filename).suffix.lower())
+    if signature is None or not data.startswith(signature):
+        raise UnsupportedFileTypeError
+
+
+def compute_allowed_roles(category: str, extra_roles: list[str]) -> list[str]:
+    """Server decides who may read. The uploader never supplies allowed_roles."""
+    return sorted(set(CATEGORY_BASE_ROLES[category]) | set(extra_roles))
+
+
+def create_document(
+    db: Session,
+    uploader: User,
+    meta: DocumentUploadMeta,
+    filename: str | None,
+    data: bytes,
+    max_bytes: int,
+) -> Document:
+    safe_name = safe_filename(filename)
+    validate_file(safe_name, data, max_bytes)
+
+    document = Document(
+        title=meta.title,
+        category=meta.category,
+        department=meta.department,
+        allowed_roles=compute_allowed_roles(meta.category, meta.extra_roles),
+        status="pending",
+        original_filename=safe_name,
+        file_data=data,
+        uploaded_by=uploader.id,
+    )
+    db.add(document)
+    db.commit()
+    db.refresh(document)
+    return document
