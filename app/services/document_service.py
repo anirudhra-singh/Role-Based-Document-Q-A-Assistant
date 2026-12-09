@@ -1,3 +1,5 @@
+import uuid
+from sqlalchemy import select
 from pathlib import PureWindowsPath
 
 from sqlalchemy.orm import Session
@@ -6,6 +8,7 @@ from app.core.constants import CATEGORY_BASE_ROLES
 from app.models.document_model import Document
 from app.models.user_model import User
 from app.schemas.document_schemas import DocumentUploadMeta
+from app.services.access_service import document_access_clause
 
 FILE_SIGNATURES = {
     ".pdf": b"%PDF-",
@@ -71,3 +74,28 @@ def create_document(
     db.commit()
     db.refresh(document)
     return document
+
+def list_readable_documents(db: Session, user: User, limit: int, offset: int) -> list[Document]:
+    stmt = (
+        select(Document)
+        .where(document_access_clause(user))
+        .order_by(Document.created_at, Document.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))
+
+
+def get_readable_document(db: Session, user: User, document_id: uuid.UUID) -> Document | None:
+    return db.scalar(
+        select(Document).where(Document.id == document_id, document_access_clause(user))
+    )
+
+
+def delete_readable_document(db: Session, user: User, document_id: uuid.UUID) -> bool:
+    document = get_readable_document(db, user, document_id)
+    if document is None:
+        return False
+    db.delete(document)  # the database cascades to the chunks
+    db.commit()
+    return True
