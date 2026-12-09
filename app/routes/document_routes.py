@@ -20,7 +20,7 @@ from app.core.constants import UPLOAD_ROLES
 from app.dependencies import get_current_user, get_db, require_roles
 from app.models.document_model import Document
 from app.models.user_model import User
-from app.schemas.document_schemas import DocumentOut, DocumentUploadMeta
+from app.schemas.document_schemas import DocumentOut, DocumentUploadMeta, UploadStatusOut
 from app.services import document_service
 from app.services.ingestion_service import ingest_document
 
@@ -87,6 +87,15 @@ def get_document(
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
     return document
+
+@router.get("/mine", response_model=list[UploadStatusOut])
+def my_uploads(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*UPLOAD_ROLES)),
+) -> list[Document]:
+    return document_service.list_my_uploads(db, user, limit, offset)
 
 
 @router.delete("/{document_id}", status_code=204)

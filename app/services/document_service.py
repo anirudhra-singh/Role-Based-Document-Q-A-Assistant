@@ -99,3 +99,13 @@ def delete_readable_document(db: Session, user: User, document_id: uuid.UUID) ->
     db.delete(document)  # the database cascades to the chunks
     db.commit()
     return True
+
+def list_my_uploads(db: Session, user: User, limit: int, offset: int) -> list[Document]:
+    stmt = (
+        select(Document)
+        .where(Document.uploaded_by == user.id)
+        .order_by(Document.created_at.desc(), Document.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(db.scalars(stmt))

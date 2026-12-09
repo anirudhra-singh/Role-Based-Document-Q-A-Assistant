@@ -5,7 +5,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.core.constants import CATEGORIES, ROLES
 
-
 class DocumentUploadMeta(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
@@ -61,5 +60,18 @@ class DocumentOut(BaseModel):
     department: str | None
     allowed_roles: list[str]
     status: str
+    original_filename: str
+    created_at: datetime
+
+class UploadStatusOut(BaseModel):
+    """What an uploader may see about their own uploads. Metadata only, never content."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    category: str
+    status: str
+    failure_reason: str | None
     original_filename: str
     created_at: datetime

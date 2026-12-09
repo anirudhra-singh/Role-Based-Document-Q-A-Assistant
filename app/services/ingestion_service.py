@@ -17,7 +17,11 @@ logger = logging.getLogger(__name__)
 def _mark_failed(db: Session, document_id: uuid.UUID, exc: Exception) -> None:
     reason = exc.args[0] if isinstance(exc, IngestionError) and exc.args else type(exc).__name__
     logger.error("ingestion failed document=%s reason=%s", document_id, reason)
-    db.execute(update(Document).where(Document.id == document_id).values(status="failed"))
+    db.execute(
+        update(Document)
+        .where(Document.id == document_id)
+        .values(status="failed", failure_reason=str(reason)[:50])
+    )
     db.commit()
 
 #  parse, chunk and store one document. runs in the background with its own session

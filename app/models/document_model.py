@@ -35,6 +35,7 @@ class Document(Base):
     department: Mapped[str | None] = mapped_column(String(100), nullable=True)
     allowed_roles: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    failure_reason: Mapped[str | None] = mapped_column(String(50), nullable=True)
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
     file_data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
