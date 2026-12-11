@@ -16,8 +16,13 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     rate_limit_enabled: bool = True
     max_upload_mb: int = 5
-    chunk_size_chars: int = 2000  # roughly 500 tokens of English (estimate)
-    chunk_overlap_chars: int = 300  # must be smaller than chunk_size_chars
+    chunk_size_chars: int  # roughly 500 tokens of english
+    chunk_overlap_chars: int  # smaller than chunk_size_chars
+    gemini_api_key: SecretStr | None = None
+    embedding_provider: str = "gemini"
+    embedding_model: str
+    embedding_dimensions: int
+    embedding_batch_size: int
 
     seed_demo_password: SecretStr | None = None  
 

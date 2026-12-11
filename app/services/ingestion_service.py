@@ -6,16 +6,20 @@ from sqlalchemy.orm import Session, undefer
 
 from app.core.config import get_settings
 from app.db.session import SessionLocal
+from app.integrations.embedder import EmbeddingError, get_embedder
 from app.models.chunk_model import Chunk
 from app.models.document_model import Document
 from app.services.chunking_service import split_pages
+from app.services.embedding_service import chunk_embedding_text
 from app.services.parsing_service import IngestionError, extract_pages
 
 logger = logging.getLogger(__name__)
 
 
 def _mark_failed(db: Session, document_id: uuid.UUID, exc: Exception) -> None:
-    reason = exc.args[0] if isinstance(exc, IngestionError) and exc.args else type(exc).__name__
+    # Log a reason code or the exception class. Never str(exc): it could contain file content.
+    known = isinstance(exc, (IngestionError, EmbeddingError)) and exc.args
+    reason = exc.args[0] if known else type(exc).__name__
     logger.error("ingestion failed document=%s reason=%s", document_id, reason)
     db.execute(
         update(Document)
@@ -24,8 +28,12 @@ def _mark_failed(db: Session, document_id: uuid.UUID, exc: Exception) -> None:
     )
     db.commit()
 
-#  parse, chunk and store one document. runs in the background with its own session
+
 def ingest_document(document_id: uuid.UUID) -> None:
+    """Parse, chunk, embed and store one document. Runs in the background with its OWN session.
+
+    Note: the row stays locked while we wait for the embedding API (a few seconds).
+    """
     settings = get_settings()
     with SessionLocal() as db:
         document = db.scalar(
@@ -43,25 +51,33 @@ def ingest_document(document_id: uuid.UUID) -> None:
             if not drafts:
                 raise IngestionError("no_chunks")
 
-            db.execute(delete(Chunk).where(Chunk.document_id == document.id))  
+            embedder = get_embedder()
+            vectors = embedder.embed_documents(
+                [chunk_embedding_text(document.title, draft.content) for draft in drafts]
+            )
+
+            db.execute(delete(Chunk).where(Chunk.document_id == document.id))  # safe for retries
             db.add_all(
                 Chunk(
                     document_id=document.id,
                     chunk_index=index,
                     page_number=draft.page_number,
                     content=draft.content,
+                    embedding=vector,
+                    embedding_model=embedder.model_name,
                 )
-                for index, draft in enumerate(drafts)
+                for index, (draft, vector) in enumerate(zip(drafts, vectors))
             )
             document.status = "ready"
-            db.commit()  # chunks and status change together, or not at all
+            db.commit()  # chunks, vectors and status change together, or not at all
             logger.info("ingested document=%s chunks=%d", document_id, len(drafts))
         except Exception as exc:
             db.rollback()
             _mark_failed(db, document_id, exc)
 
-# process every pending document used to recover after a restart
+
 def ingest_all_pending() -> int:
+    """Process every pending document. Used to recover after a restart."""
     with SessionLocal() as db:
         ids = list(
             db.scalars(
