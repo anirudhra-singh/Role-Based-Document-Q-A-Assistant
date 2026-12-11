@@ -16,3 +16,7 @@ def document_access_clause(user: User) -> ColumnElement[bool]:
             and_(Document.category == "department", Document.department == user.department)
         )
     return or_(*conditions)
+
+# Chunks may only be searched if their document is ready AND the user may read it
+def retrievable_clause(user: User) -> ColumnElement[bool]:
+    return and_(Document.status == "ready", document_access_clause(user))

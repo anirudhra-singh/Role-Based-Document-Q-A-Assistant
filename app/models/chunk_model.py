@@ -19,8 +19,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
 
-EMBEDDING_DIMENSIONS = 768  # must match the embedding model's output size
-
+EMBEDDING_DIMENSIONS = 768  # must match the embedding model output size
+FTS_CONFIG = "english"  # text search language used for the stored tsv AND for queries
 
 class Chunk(Base):
     __tablename__ = "chunks"
@@ -42,7 +42,7 @@ class Chunk(Base):
     embedding_model: Mapped[str | None] = mapped_column(String(100), nullable=True)
     tsv: Mapped[str | None] = mapped_column(
         TSVECTOR,
-        Computed("to_tsvector('english', content)", persisted=True),
+        Computed(f"to_tsvector('{FTS_CONFIG}', content)", persisted=True),
         deferred=True,
     )
     created_at: Mapped[datetime] = mapped_column(
