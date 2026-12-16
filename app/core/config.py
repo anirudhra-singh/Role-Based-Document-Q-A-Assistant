@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     embedding_model: str
     embedding_dimensions: int
     embedding_batch_size: int
+    retrieval_top_k: int = 5  
+    retrieval_candidates: int = 20  
+    rrf_k: int = 60
 
     seed_demo_password: SecretStr | None = None  
 
