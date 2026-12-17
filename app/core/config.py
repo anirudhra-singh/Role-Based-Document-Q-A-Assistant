@@ -23,14 +23,21 @@ class Settings(BaseSettings):
     embedding_model: str
     embedding_dimensions: int
     embedding_batch_size: int
+
     retrieval_top_k: int = 5  
     retrieval_candidates: int = 20  
     rrf_k: int = 60
+
     llm_provider: str = "gemini"
     llm_model: str = "gemini-3.5-flash"  
     llm_max_output_tokens: int = 2048  
     llm_temperature: float | None = None  
-    answer_min_similarity: float = 0.60  
+    answer_min_similarity: float 
+
+    user_daily_token_limit: int 
+    global_daily_token_limit: int
+    llm_cost_per_million_input_usd: float 
+    llm_cost_per_million_output_usd: float
 
     seed_demo_password: SecretStr | None = None  
 

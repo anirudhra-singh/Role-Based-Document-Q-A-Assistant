@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.core.middleware import limit_request_size
 from app.core.rate_limit import limiter, rate_limit_handler
 from app.routes import admin_routes, auth_routes, document_routes, health_routes
+from app.routes import admin_routes, auth_routes, chat_routes, document_routes, health_routes
 
 settings = get_settings()
 
@@ -34,3 +35,5 @@ app.include_router(health_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(document_routes.router)
+
+app.include_router(chat_routes.router)
