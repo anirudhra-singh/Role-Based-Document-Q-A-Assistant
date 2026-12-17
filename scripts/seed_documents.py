@@ -33,6 +33,9 @@ def build_pdf(title: str, blocks: tuple) -> bytes:
     write(title, 16, "B", 10)
     pdf.ln(2)
     for block in blocks:
+        if block[0] in ("h", "p") and not block[1].strip():
+            continue
+
         kind = block[0]
         if kind == "h":
             pdf.ln(2)
@@ -53,6 +56,9 @@ def build_docx(title: str, blocks: tuple) -> bytes:
     document = DocxDocument()
     document.add_heading(title, level=1)
     for block in blocks:
+        if block[0] in ("h", "p") and not block[1].strip():
+            continue
+
         kind = block[0]
         if kind == "h":
             document.add_heading(block[1], level=2)
@@ -70,6 +76,7 @@ def build_docx(title: str, blocks: tuple) -> bytes:
     buffer = io.BytesIO()
     document.save(buffer)
     return buffer.getvalue()
+
 
 
 def build_file(seed: SeedDoc) -> bytes:

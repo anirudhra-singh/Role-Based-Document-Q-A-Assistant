@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-NOTE = "Fictional document created for a portfolio demo. Not real company data."
+NOTE = ""  # the "fictional" label lives in the README and UI, not in the text we embed
 
 
 @dataclass(frozen=True)
