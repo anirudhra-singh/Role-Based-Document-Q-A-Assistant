@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     retrieval_top_k: int = 5  
     retrieval_candidates: int = 20  
     rrf_k: int = 60
+    llm_provider: str = "gemini"
+    llm_model: str = "gemini-3.5-flash"  
+    llm_max_output_tokens: int = 2048  
+    llm_temperature: float | None = None  
+    answer_min_similarity: float = 0.60  
 
     seed_demo_password: SecretStr | None = None  
 

@@ -13,3 +13,5 @@ CATEGORY_BASE_ROLES = {
 }
 
 UPLOAD_ROLES = ("admin", "hr")
+
+REFUSAL_MESSAGE = "I couldn't find that information in the documents you have access to."
