@@ -20,7 +20,10 @@ class AuditLog(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    session_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)  
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("chat_sessions.id", ondelete="SET NULL", name="fk_audit_logs_session_id"),
+        nullable=True,
+    )
     chunk_ids_used: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(Uuid), nullable=False, server_default=text("'{}'::uuid[]")
     )
