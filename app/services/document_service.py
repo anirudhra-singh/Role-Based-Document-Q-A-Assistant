@@ -9,6 +9,7 @@ from app.models.document_model import Document
 from app.models.user_model import User
 from app.schemas.document_schemas import DocumentUploadMeta
 from app.services.access_service import document_access_clause
+from app.services import audit_service
 
 FILE_SIGNATURES = {
     ".pdf": b"%PDF-",
@@ -96,7 +97,8 @@ def delete_readable_document(db: Session, user: User, document_id: uuid.UUID) ->
     document = get_readable_document(db, user, document_id)
     if document is None:
         return False
-    db.delete(document)  # the database cascades to the chunks
+    db.delete(document) 
+    audit_service.add_event(db, actor_id=user.id, action="document.delete", target_id=document_id)
     db.commit()
     return True
 

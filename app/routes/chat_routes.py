@@ -3,12 +3,20 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.core.rate_limit import ASK_LIMIT, limiter, user_or_ip_key
+from app.core.rate_limit import ASK_LIMIT, FEEDBACK_LIMIT, limiter, user_or_ip_key
 from app.dependencies import get_current_user, get_db
 from app.models.chat_model import ChatSession, ChatTurn
+from app.models.feedback_model import Feedback
 from app.models.user_model import User
-from app.schemas.chat_schemas import AskRequest, AskResponse, SessionOut, TurnOut
-from app.services import chat_service, history_service
+from app.schemas.chat_schemas import (
+    AskRequest,
+    AskResponse,
+    FeedbackOut,
+    FeedbackRequest,
+    SessionOut,
+    TurnOut,
+)
+from app.services import chat_service, feedback_service, history_service
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -68,3 +76,16 @@ def delete_session(
     if not history_service.delete_session(db, user, session_id):
         raise HTTPException(status_code=404, detail="Chat not found")
     return Response(status_code=204)
+
+@router.post("/feedback", response_model=FeedbackOut)
+@limiter.limit(FEEDBACK_LIMIT, key_func=user_or_ip_key)
+def give_feedback(
+    request: Request,
+    body: FeedbackRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Feedback:
+    feedback = feedback_service.save_feedback(db, user, body.turn_id, body.rating, body.comment)
+    if feedback is None:
+        raise HTTPException(status_code=404, detail="Answer not found")
+    return feedback

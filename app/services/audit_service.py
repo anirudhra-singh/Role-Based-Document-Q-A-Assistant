@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.models.audit_event_model import AuditEvent
 from app.models.audit_log_model import AuditLog
 
 _MILLION = Decimal(1_000_000)
@@ -59,3 +60,43 @@ def record_ask(
         )
     )
     db.commit()
+
+
+def add_event(
+    db: Session,
+    *,
+    actor_id: uuid.UUID,
+    action: str,
+    target_id: uuid.UUID | None = None,
+    details: dict | None = None,
+) -> None:
+    """Adds an audit event to the CURRENT transaction. The caller commits, so the event and
+    the action it records succeed or fail together. Never put titles, names or secrets in details."""
+    db.add(AuditEvent(actor_user_id=actor_id, action=action, target_id=target_id, details=details))
+
+
+def list_audit_logs(
+    db: Session,
+    limit: int,
+    offset: int,
+    user_id: uuid.UUID | None = None,
+    answered: bool | None = None,
+    errors_only: bool = False,
+) -> list[AuditLog]:
+    stmt = select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id)
+    if user_id is not None:
+        stmt = stmt.where(AuditLog.user_id == user_id)
+    if answered is not None:
+        stmt = stmt.where(AuditLog.answered == answered)
+    if errors_only:
+        stmt = stmt.where(AuditLog.error_code.is_not(None))
+    return list(db.scalars(stmt.limit(limit).offset(offset)))
+
+
+def list_events(
+    db: Session, limit: int, offset: int, action: str | None = None
+) -> list[AuditEvent]:
+    stmt = select(AuditEvent).order_by(AuditEvent.created_at.desc(), AuditEvent.id)
+    if action is not None:
+        stmt = stmt.where(AuditEvent.action == action)
+    return list(db.scalars(stmt.limit(limit).offset(offset)))

@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -43,3 +44,27 @@ class TurnOut(BaseModel):
     answered: bool
     citations: list[Citation]
     created_at: datetime
+
+class FeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: uuid.UUID
+    rating: Literal[-1, 1]  # 1 = helpful, -1 = not helpful
+    comment: str | None = Field(default=None, max_length=500)
+
+    @field_validator("comment")
+    @classmethod
+    def clean_comment(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class FeedbackOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    turn_id: uuid.UUID
+    rating: int
+    comment: str | None
+    updated_at: datetime

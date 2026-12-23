@@ -11,6 +11,7 @@ from app.core.security import decode_access_token
 LOGIN_LIMIT = "5/minute"
 REFRESH_LIMIT = "10/minute"
 ASK_LIMIT = "10/minute"
+FEEDBACK_LIMIT = "30/minute"
 
 
 limiter = Limiter(key_func=get_remote_address, enabled=get_settings().rate_limit_enabled)

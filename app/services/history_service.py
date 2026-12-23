@@ -101,3 +101,13 @@ def delete_session(db: Session, user: User, session_id: uuid.UUID) -> bool:
     db.delete(session)  
     db.commit()
     return True
+
+def get_visible_turn(db: Session, user: User, turn_id: uuid.UUID) -> ChatTurn | None:
+    turn = db.scalar(
+        select(ChatTurn)
+        .join(ChatSession, ChatSession.id == ChatTurn.session_id)
+        .where(ChatTurn.id == turn_id, ChatSession.user_id == user.id)
+    )
+    if turn is None:
+        return None
+    return turn if _still_readable(db, user, [turn]) else None
