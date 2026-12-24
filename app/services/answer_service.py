@@ -98,20 +98,18 @@ def _refusal(
     )
 
 
-def answer_question(
-    db: Session, user: User, question: str, history: list[HistoryTurn] | None = None
+def generate_answer(
+    question: str,
+    hits: list[RetrievedChunk],
+    history: list[HistoryTurn],
+    started: float,
 ) -> AnswerOutcome:
-    started = time.perf_counter()
     settings = get_settings()
-    history = history or []
-
-    retrieval_query = f"{question} {history[-1].question}" if history else question
-    hits = hybrid_search(db, user, retrieval_query)  # permission-filtered, inside SQL
 
     best = _best_similarity(hits)
     if not hits or best is None or best < settings.answer_min_similarity:
         logger.info("answer gate: refused without calling the model retrieved=%d", len(hits))
-        return _refusal(started) 
+        return _refusal(started)  
 
     result = get_llm().generate_json(
         SYSTEM_PROMPT, build_user_prompt(question, hits, history), ModelAnswer
@@ -121,10 +119,11 @@ def answer_question(
     except ValidationError:
         raise LLMError("llm_invalid_output") from None
 
+
     valid_numbers = sorted({n for n in model_answer.source_numbers if 1 <= n <= len(hits)})
     text = model_answer.answer.strip()
     if not model_answer.can_answer or not text or not valid_numbers:
-        return _refusal(started, hits, result.tokens_in, result.tokens_out)  # model wording discarded
+        return _refusal(started, hits, result.tokens_in, result.tokens_out)  
 
     citations: list[Citation] = []
     seen: set[tuple[uuid.UUID, int | None]] = set()
@@ -152,3 +151,16 @@ def answer_question(
         tokens_out=result.tokens_out,
         latency_ms=int((time.perf_counter() - started) * 1000),
     )
+
+
+def answer_question(
+    db: Session, user: User, question: str, history: list[HistoryTurn] | None = None
+) -> AnswerOutcome:
+    started = time.perf_counter()
+    history = history or []
+    retrieval_query = f"{question} {history[-1].question}" if history else question
+    hits = hybrid_search(db, user, retrieval_query)  
+    return generate_answer(question, hits, history, started)
+
+
+escape_untrusted = _escape  

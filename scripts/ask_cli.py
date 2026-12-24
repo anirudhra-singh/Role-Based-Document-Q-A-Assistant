@@ -7,7 +7,8 @@ from app.integrations.embedder import EmbeddingError
 from app.integrations.llm import LLMError
 from app.models.user_model import User
 from app.services.answer_service import answer_question
-
+from app.agent.graph import run_agent
+from app.core.config import get_settings
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ask a question as a given user (developer tool).")
@@ -21,7 +22,8 @@ def main() -> None:
             raise SystemExit("No such user.")
         print("(the question and the retrieved chunks are sent to the Gemini API)")
         try:
-            outcome = answer_question(db, user, args.question)
+            runner = run_agent if get_settings().agent_enabled else answer_question
+            outcome = runner(db, user, args.question)
         except (EmbeddingError, LLMError) as exc:
             raise SystemExit(f"Failed: {exc.args[0] if exc.args else 'unknown'}")
 

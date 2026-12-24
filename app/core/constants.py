@@ -15,3 +15,8 @@ CATEGORY_BASE_ROLES = {
 UPLOAD_ROLES = ("admin", "hr")
 
 REFUSAL_MESSAGE = "I couldn't find that information in the documents you have access to."
+
+SMALLTALK_REPLY = (
+    "Hello! Ask me a question about the company documents you have access to, "
+    "for example about leave, IT help or engineering guides."
+)

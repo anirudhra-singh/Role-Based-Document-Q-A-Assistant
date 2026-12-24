@@ -15,43 +15,61 @@ from app.core.config import get_settings
 logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
-MAX_ATTEMPTS = 3 
+MAX_ATTEMPTS = 3  # a person is waiting for the answer
+
 
 class LLMError(Exception):
-    """llm exception"""
+    """The model call failed. The message is a short reason code, never prompt text or secrets."""
 
 
 @dataclass(frozen=True)
 class LLMResult:
-    text: str  
+    text: str  # JSON text matching the schema we asked for
     tokens_in: int
-    tokens_out: int  
+    tokens_out: int  # includes any reasoning tokens
 
 
 class LLMClient(Protocol):
     model_name: str
 
     def generate_json(
-        self, system_prompt: str, user_prompt: str, schema: type[BaseModel]
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        schema: type[BaseModel],
+        thinking_level: str | None = None,
     ) -> LLMResult: ...
 
 
 class GeminiLLM:
     def __init__(
-        self, api_key: str, model_name: str, max_output_tokens: int, temperature: float | None
+        self,
+        api_key: str,
+        model_name: str,
+        max_output_tokens: int,
+        temperature: float | None,
+        thinking_level: str | None,
     ) -> None:
-        self._client = genai.Client(api_key=api_key)  
+        self._client = genai.Client(api_key=api_key)  # the SDK sends the key in a header
         self.model_name = model_name
         self._max_output_tokens = max_output_tokens
         self._temperature = temperature
+        self._thinking_level = thinking_level
 
     def generate_json(
-        self, system_prompt: str, user_prompt: str, schema: type[BaseModel]
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        schema: type[BaseModel],
+        thinking_level: str | None = None,
     ) -> LLMResult:
+        level = thinking_level or self._thinking_level  # a per-call level wins
+        thinking = types.ThinkingConfig(thinking_level=level) if level else None
         config = types.GenerateContentConfig(
             system_instruction=system_prompt,
             temperature=self._temperature,
             max_output_tokens=self._max_output_tokens,
+            thinking_config=thinking,
             response_mime_type="application/json",
             response_schema=schema,
         )
@@ -65,7 +83,7 @@ class GeminiLLM:
                 status = getattr(exc, "code", None)
                 retryable = isinstance(exc, httpx.TransportError) or status in RETRYABLE_STATUS
                 if not retryable or attempt == MAX_ATTEMPTS:
-                    # log the status and the exception class only. never the message.
+                    # Log the status and the exception class only. Never the message.
                     logger.error("llm call failed status=%s type=%s", status, type(exc).__name__)
                     raise LLMError("llm_request_failed") from None
                 delay = min(30.0, 2.0 ** (attempt - 1)) * random.uniform(0.5, 1.0)
@@ -73,7 +91,7 @@ class GeminiLLM:
                 time.sleep(delay)
 
         text = getattr(response, "text", None)
-        if not text:  
+        if not text:  # blocked, or cut off at the token limit
             raise LLMError("llm_empty_response")
 
         usage = getattr(response, "usage_metadata", None)
@@ -84,6 +102,7 @@ class GeminiLLM:
 
 @lru_cache
 def get_llm() -> LLMClient:
+    """The ONLY place that decides which LLM provider is used."""
     settings = get_settings()
     if settings.llm_provider == "gemini":
         key = settings.gemini_api_key.get_secret_value() if settings.gemini_api_key else ""
@@ -94,5 +113,6 @@ def get_llm() -> LLMClient:
             model_name=settings.llm_model,
             max_output_tokens=settings.llm_max_output_tokens,
             temperature=settings.llm_temperature,
+            thinking_level=settings.llm_thinking_level,
         )
     raise LLMError("unknown_llm_provider")

@@ -2,7 +2,7 @@ from functools import lru_cache
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
+from typing import Literal
 
 class Settings(BaseSettings):
     app_name: str = "Role-Based Document Q&A Assistant"
@@ -34,10 +34,16 @@ class Settings(BaseSettings):
     llm_temperature: float | None = None  
     answer_min_similarity: float 
 
+    llm_thinking_level: Literal["minimal", "low", "medium", "high"] | None = None 
+    agent_enabled: bool = True
+    agent_planner_thinking_level: Literal["minimal", "low", "medium", "high"] | None = "low"
+
     user_daily_token_limit: int 
     global_daily_token_limit: int
     llm_cost_per_million_input_usd: float 
     llm_cost_per_million_output_usd: float
+
+
 
     seed_demo_password: SecretStr | None = None  
 

@@ -11,6 +11,7 @@ from app.integrations.llm import LLMError
 from app.models.user_model import User
 from app.services import audit_service, history_service
 from app.services.answer_service import AnswerOutcome, HistoryTurn, answer_question
+from app.agent.graph import run_agent
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,10 @@ def ask(db: Session, user: User, question: str, session_id: uuid.UUID | None = N
 
     started = time.perf_counter()
     try:
-        outcome = answer_question(db, user, question, history)
+        if settings.agent_enabled:
+            outcome = run_agent(db, user, question, history)
+        else:
+            outcome = answer_question(db, user, question, history)
     except (EmbeddingError, LLMError) as exc:
         code = str(exc.args[0] if exc.args else type(exc).__name__)[:50]
         logger.error("ask failed user=%s reason=%s", user.id, code)
