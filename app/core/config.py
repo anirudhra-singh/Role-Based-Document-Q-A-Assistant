@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     agent_enabled: bool = True
     agent_planner_thinking_level: Literal["minimal", "low", "medium", "high"] | None = "low"
 
+    ticket_daily_limit: int = 10  # tickets a user may create per UTC day
+    action_ttl_minutes: int = 10  # how long a proposal stays valid
+
     user_daily_token_limit: int 
     global_daily_token_limit: int
     llm_cost_per_million_input_usd: float 

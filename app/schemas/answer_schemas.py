@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel
 
@@ -8,21 +9,23 @@ class Citation(BaseModel):
     document_title: str
     page_number: int | None  
 
-class Answer(BaseModel):
-    """The public result: this is what the chat endpoint will return."""
 
+class Proposal(BaseModel):
+    action_id: uuid.UUID
+    kind: str
+    title: str
+    description: str
+    expires_at: datetime
+
+# public result: this is what the chat endpoint returns
+class Answer(BaseModel):
     answer: str
     citations: list[Citation]
     answered: bool
+    proposal: Proposal | None = None
 
-
+# Expected output kept loose for provider schema limits and re-validated in code.
 class ModelAnswer(BaseModel):
-    """What the model is asked to return.
-
-    A plain model (no extra="forbid"): the provider's schema format supports only a subset of
-    JSON Schema. We validate the result again in our own code.
-    """
-
     can_answer: bool
     answer: str
     source_numbers: list[int]
