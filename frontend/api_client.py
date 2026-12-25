@@ -36,8 +36,17 @@ def _message(response: httpx.Response) -> str:
         detail = response.json().get("detail")
     except (ValueError, AttributeError):
         detail = None
-    if isinstance(detail, str):  # our API's own safe messages
+    if isinstance(detail, str):  
         return detail
+    if isinstance(detail, list):  
+        parts = []
+        for item in detail[:3]:
+            if isinstance(item, dict) and isinstance(item.get("msg"), str):
+                location = item.get("loc") or []
+                field = str(location[-1]) if location else ""
+                parts.append(f"{field}: {item['msg']}" if field else item["msg"])
+        if parts:
+            return "; ".join(parts)
     return _DEFAULT_MESSAGES.get(response.status_code, "Something went wrong. Please try again.")
 
 
@@ -119,3 +128,66 @@ def delete_session(auth: dict, session_id: str) -> None:
 
 def send_feedback(auth: dict, turn_id: str, rating: int) -> None:
     call(auth, "POST", "/chat/feedback", json={"turn_id": turn_id, "rating": rating})
+
+def confirm_action(auth: dict, action_id: str) -> dict:
+    return call(auth, "POST", f"/actions/{action_id}/confirm").json()
+
+
+def cancel_action(auth: dict, action_id: str) -> None:
+    call(auth, "POST", f"/actions/{action_id}/cancel")
+
+
+def list_tickets(auth: dict) -> list[dict]:
+    return call(auth, "GET", "/tickets", params={"limit": 5}).json()
+
+
+def list_documents(auth: dict) -> list[dict]:
+    return call(auth, "GET", "/documents", params={"limit": 100}).json()
+
+
+def my_uploads(auth: dict) -> list[dict]:
+    return call(auth, "GET", "/documents/mine", params={"limit": 20}).json()
+
+
+def upload_document(
+    auth: dict,
+    file_name: str,
+    file_bytes: bytes,
+    content_type: str,
+    title: str,
+    category: str,
+    department: str,
+    extra_roles: list[str],
+) -> dict:
+    data: dict = {"title": title, "category": category}
+    if department:
+        data["department"] = department
+    if extra_roles:
+        data["extra_roles"] = extra_roles
+    files = {"file": (file_name, file_bytes, content_type)}
+    return call(auth, "POST", "/documents/upload", data=data, files=files).json()
+
+
+def delete_document(auth: dict, document_id: str) -> None:
+    call(auth, "DELETE", f"/documents/{document_id}")
+
+
+def list_users(auth: dict) -> list[dict]:
+    return call(auth, "GET", "/admin/users", params={"limit": 100}).json()
+
+
+def create_user(auth: dict, payload: dict) -> dict:
+    return call(auth, "POST", "/admin/users", json=payload).json()
+
+
+def update_user(auth: dict, user_id: str, payload: dict) -> dict:
+    return call(auth, "PATCH", f"/admin/users/{user_id}", json=payload).json()
+
+
+def list_audit_logs(auth: dict, limit: int, errors_only: bool) -> list[dict]:
+    params = {"limit": limit, "errors_only": "true" if errors_only else "false"}
+    return call(auth, "GET", "/admin/audit-logs", params=params).json()
+
+
+def list_audit_events(auth: dict, limit: int) -> list[dict]:
+    return call(auth, "GET", "/admin/audit-events", params={"limit": limit}).json()

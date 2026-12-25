@@ -1,27 +1,24 @@
-import re
-
 import streamlit as st
 
+from admin_page import render_admin_page
 from api_client import (
     ApiError,
     SessionExpiredError,
     ask,
+    cancel_action,
+    confirm_action,
     delete_session,
     get_me,
     get_turns,
     list_sessions,
+    list_tickets,
     login,
     logout,
     send_feedback,
 )
+from safe_text import plain
 
-_MARKDOWN_SPECIALS = re.compile(r"([\\`*_{}\[\]()#+\-.!|>~$<])")
-
-
-def plain(text: str) -> str:
-    """Show text literally. Escaping markdown stops links, images and formatting from being
-    interpreted. An image URL in a model answer would make the browser contact another site."""
-    return _MARKDOWN_SPECIALS.sub(r"\\\1", text)
+ADMIN_PAGE_ROLES = ("admin", "hr")
 
 
 def format_source(citation: dict) -> str:
@@ -64,7 +61,7 @@ def show_login() -> None:
             st.rerun()
 
 
-def render_sidebar(auth: dict, user: dict, sessions: list[dict]) -> None:
+def render_sidebar(auth: dict, user: dict, sessions: list[dict], show_chats: bool) -> None:
     with st.sidebar:
         st.markdown(f"**{plain(user['full_name'])}**")
         st.caption(f"{plain(user['role'])} - {plain(user.get('department') or 'no department')}")
@@ -72,6 +69,13 @@ def render_sidebar(auth: dict, user: dict, sessions: list[dict]) -> None:
             logout(auth)
             st.session_state.clear()
             st.rerun()
+
+        if user["role"] in ADMIN_PAGE_ROLES:
+            st.divider()
+            st.radio("Page", ["Chat", "Admin"], key="page", horizontal=True)
+
+        if not show_chats:
+            return
 
         st.divider()
         if st.button("New chat", type="primary"):
@@ -140,6 +144,7 @@ def handle_question(auth: dict) -> None:
     if not question:
         return
 
+    st.session_state["proposal"] = None
     with st.chat_message("user"):
         st.markdown(plain(question))
     with st.chat_message("assistant"):
@@ -152,15 +157,94 @@ def handle_question(auth: dict) -> None:
                 st.error(exc.message)
                 return
     st.session_state["session_id"] = result["session_id"]
-    st.rerun()  # reload from the server, so every turn has its id for ratings
+    if result.get("proposal"):
+        st.session_state["proposal"] = {**result["proposal"], "chat": result["session_id"]}
+    st.rerun()
+
+
+def show_flash() -> None:
+    flash = st.session_state.pop("flash", None)
+    if flash:
+        kind, text = flash
+        (st.success if kind == "success" else st.warning)(text)
+
+
+def render_tickets(auth: dict) -> None:
+    with st.sidebar:
+        with st.expander("My tickets"):
+            try:
+                tickets = list_tickets(auth)
+            except SessionExpiredError:
+                raise
+            except ApiError:
+                st.caption("Tickets are unavailable right now.")
+                return
+            if not tickets:
+                st.caption("No tickets yet.")
+            for ticket in tickets:
+                st.caption(f"{plain(ticket['title'][:40])} - {ticket['status']}")
+
+
+def render_proposal(auth: dict) -> None:
+    proposal = st.session_state.get("proposal")
+    if not proposal or proposal.get("chat") != st.session_state["session_id"]:
+        return
+
+    with st.container(border=True):
+        st.markdown("**Draft IT ticket. Nothing is created until you confirm.**")
+        st.markdown(f"**Title:** {plain(proposal['title'])}")
+        st.markdown(plain(proposal["description"]))
+        create, dismiss = st.columns(2)
+
+        if create.button("Create ticket", type="primary"):
+            try:
+                ticket = confirm_action(auth, proposal["action_id"])
+            except SessionExpiredError:
+                raise
+            except ApiError as exc:
+                st.session_state["flash"] = ("warning", exc.message)
+            else:
+                st.session_state["flash"] = ("success", f"Ticket created: {plain(ticket['title'])}")
+            st.session_state["proposal"] = None
+            st.rerun()
+
+        if dismiss.button("Dismiss"):
+            try:
+                cancel_action(auth, proposal["action_id"])
+            except SessionExpiredError:
+                raise
+            except ApiError:
+                pass  # it may have expired already: dismissing locally is enough
+            st.session_state["proposal"] = None
+            st.rerun()
 
 
 def render_app(auth: dict) -> None:
-    user = st.session_state["user"]
-    render_sidebar(auth, user, list_sessions(auth))
+    try:
+        user = get_me(auth)  # fresh from the server: a role change shows up immediately
+    except SessionExpiredError:
+        raise
+    except ApiError as exc:
+        st.error(exc.message)
+        return
+    st.session_state["user"] = user
 
+    if user["role"] not in ADMIN_PAGE_ROLES:
+        st.session_state["page"] = "Chat"
+    on_admin_page = user["role"] in ADMIN_PAGE_ROLES and st.session_state.get("page") == "Admin"
+
+    sessions = [] if on_admin_page else list_sessions(auth)
+    render_sidebar(auth, user, sessions, show_chats=not on_admin_page)
+
+    if on_admin_page:
+        show_flash()
+        render_admin_page(auth, user)
+        return
+
+    render_tickets(auth)
     st.title("Company Document Assistant")
     st.caption("Answers come only from documents your role may read, with their sources.")
+    show_flash()
 
     session_id = st.session_state["session_id"]
     turns: list[dict] = []
@@ -184,6 +268,7 @@ def render_app(auth: dict) -> None:
         st.info("Ask a question to get started, for example: How many days of annual leave do I get?")
     for turn in turns:
         render_turn(turn)
+    render_proposal(auth)
     handle_question(auth)
 
 
@@ -191,6 +276,7 @@ def main() -> None:
     st.set_page_config(page_title="Company Document Assistant", layout="centered")
     st.session_state.setdefault("session_id", None)
     st.session_state.setdefault("confirm_delete", None)
+    st.session_state.setdefault("page", "Chat")
 
     auth = st.session_state.get("auth")
     if auth is None:
@@ -202,6 +288,8 @@ def main() -> None:
         st.session_state.clear()
         st.session_state["notice"] = "Your session expired. Please log in again."
         st.rerun()
+    except ApiError as exc:
+        st.error(exc.message)
 
 
 main()
