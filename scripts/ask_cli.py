@@ -31,6 +31,8 @@ def main() -> None:
     print(f"\n{user.full_name} ({user.role}, {user.department}) asked.")
     print(f"answered = {result.answered}")
     print(result.answer)
+    if result.proposal:
+        print(f"  [draft ticket] {result.proposal.title}  (id {result.proposal.action_id}, nothing created yet)")
     for citation in result.citations:
         page = citation.page_number if citation.page_number is not None else "-"
         print(f"  [{citation.document_title}, page {page}]")
