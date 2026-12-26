@@ -7,11 +7,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# throwaway pgvector postgres, started before any app module is imported
 try:
-    from testcontainers.postgres import PostgresContainer
-except ImportError:  
     from testcontainers.community.postgres import PostgresContainer
+except ImportError:  
+    from testcontainers.postgres import PostgresContainer
 
 _postgres = PostgresContainer(
     "pgvector/pgvector:pg17", username="test", password="test", dbname="test", driver="psycopg"

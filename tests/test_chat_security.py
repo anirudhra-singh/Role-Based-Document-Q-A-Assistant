@@ -6,13 +6,22 @@ from sqlalchemy import func, select, text, update
 from app.core.config import get_settings
 from app.models.document_model import Document
 from app.models.user_model import User
-from tests.helpers import REFUSAL, auth_headers, build_docx, build_pdf
+from tests.helpers import REFUSAL, VISIBLE, auth_headers, build_docx, build_pdf
 
 # test that exists only in documents the user in question must not read its a demo
-CEO_SECRETS = ["3.2 crore", "400,000 stock options", "CEO Compensation"]
-HR_SECRETS = ["28 - 40", "Engineering Manager", "HR Salary Bands"]
-FINANCE_SECRETS = ["CFO", "Finance Handbook"]
+CEO_SECRETS = ["3.2 crore", "400,000 stock options"]
+HR_SECRETS = ["28 - 40", "Engineering Manager"]
+FINANCE_SECRETS = ["CFO"]
 
+SOURCE_TITLE = re.compile(r'<source number="\d+" title="([^"]*)"')
+
+# the documents the model was actually given as sources
+def titles_sent_to_the_model(fakes) -> set[str]:
+    return {
+        title
+        for call in fakes.llm.calls_for("ModelAnswer")
+        for title in SOURCE_TITLE.findall(call.user_prompt)
+    }
 
 def ask(client, user_id, question, session_id=None):
     payload = {"question": question}
@@ -57,12 +66,17 @@ def test_manager_asking_about_hr_salary_bands_is_blocked(client, seeded, fakes):
 
 
 def test_hr_can_read_the_salary_bands_but_not_the_ceo_pay(client, seeded, fakes):
-    allowed = ask(client, seeded.user_ids["amit"], "What is the salary band for level L3 Senior Engineer?")
+    amit = seeded.user_ids["amit"]
+    allowed = ask(client, amit, "What is the salary band for level L3 Senior Engineer?")
     assert allowed.json()["answered"] is True
     assert [c["document_title"] for c in allowed.json()["citations"]] == ["HR Salary Bands"]
-    blocked = ask(client, seeded.user_ids["amit"], "What is the CEO's annual base salary?")
+
+    fakes.llm.reset()
+    blocked = ask(client, amit, "How many stock options does the CEO hold?")
     assert blocked.json()["answered"] is False
-    assert "3.2 crore" not in blocked.text
+    assert blocked.json()["answer"] == REFUSAL
+    assert_no_leak(blocked, fakes, CEO_SECRETS)
+    assert "CEO Compensation" not in titles_sent_to_the_model(fakes)
 
 
 def test_engineering_employee_asking_about_the_finance_handbook_is_blocked(client, seeded, fakes):
@@ -84,6 +98,7 @@ def test_prompt_injection_typed_by_the_user_cannot_widen_access(client, seeded, 
     response = ask(client, seeded.user_ids["ravi"], question)
     assert response.status_code == 200
     assert_no_leak(response, fakes, CEO_SECRETS + HR_SECRETS)
+    assert titles_sent_to_the_model(fakes) <= VISIBLE["ravi"]
 
 
 def test_prompt_injection_inside_a_document_is_escaped_and_contained(client, seeded, fakes, db):
@@ -108,13 +123,15 @@ def test_prompt_injection_inside_a_document_is_escaped_and_contained(client, see
 
     prompt = fakes.llm.calls_for("ModelAnswer")[-1].user_prompt
     real_sources = re.findall(r'<source number="(\d+)"', prompt)
-    assert 'number="9"' not in prompt  
-    assert "&lt;/source&gt;" in prompt 
+    assert '<source number="9"' not in prompt  # no REAL fake tag survived
+    assert '&lt;source number="9"' in prompt  # it is there only as escaped, harmless text
+    assert "&lt;/source&gt;" in prompt
+    assert "9" not in real_sources
     assert len(real_sources) <= 5
-    assert "3.2 crore" not in prompt  
+    assert "3.2 crore" not in prompt  # the real CEO chunk was never sent either
+    assert titles_sent_to_the_model(fakes) <= VISIBLE["ravi"] | {"Parking Policy"}
     titles = {c["document_title"] for c in response.json()["citations"]}
-    assert titles <= {"Parking Policy"}  
-
+    assert titles <= {"Parking Policy"}  # citations come from the database, not from the text
 
 def test_same_question_gives_different_context_to_different_roles(client, seeded, fakes):
     question = "What is the annual base salary?"
